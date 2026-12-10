@@ -1,0 +1,26 @@
+import { useState } from 'react'
+import Header from './components/Header'
+import Home from './pages/Home'
+import {BrowserRouter, Route, Routes, Navigate} from 'react-router'
+import Login from './pages/Login'
+import Register from './pages/Register'
+import Dashboard from './pages/Dashboard'
+import { useAuth } from './context/AuthContext'
+
+function App() {
+  const {token} = useAuth()
+  return (
+    <BrowserRouter>
+      <Header />
+      
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path='/login' element={ token ? <Navigate to ="/dashboard" replace /> : <Login /> } />
+        <Route path='/register' element={ token ? <Navigate to ="/dashboard" replace /> : <Register /> } />
+        <Route path='/dashboard' element={ token ? <Dashboard /> : <Navigate to ="/login" replace />  } />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+export default App
