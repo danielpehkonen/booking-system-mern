@@ -5,6 +5,7 @@ import {BrowserRouter, Route, Routes, Navigate} from 'react-router'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
+import Calendar from './pages/Calendar'
 import { useAuth } from './context/AuthContext'
 
 function App() {
@@ -18,6 +19,7 @@ function App() {
         <Route path='/login' element={ token ? <Navigate to ="/dashboard" replace /> : <Login /> } />
         <Route path='/register' element={ token ? <Navigate to ="/dashboard" replace /> : <Register /> } />
         <Route path='/dashboard' element={ token ? <Dashboard /> : <Navigate to ="/login" replace />  } />
+        <Route path='dashboard/calendars/:id' element={ token ? <Calendar /> : <Navigate to ="/login" replace />  } />
       </Routes>
     </BrowserRouter>
   )

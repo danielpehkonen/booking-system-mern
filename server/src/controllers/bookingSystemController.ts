@@ -2,6 +2,7 @@ import type {Response, NextFunction} from 'express'
 import type { CustomRequest } from '../middleware/authMiddleware.js'
 import { validationResult } from 'express-validator'
 import BookingSystem from '../models/BookingSystem.js'
+import { isObjectIdOrHexString } from 'mongoose'
 
 // @desc    Create a booking system
 // @route   POST /api/booking-systems
@@ -53,6 +54,120 @@ export const getBookingSystems = async (req: CustomRequest, res: Response, next:
 
         res.status(200).json(bookingSystems)
     } catch (error) {
+        next(error)
+    }
+}
+
+// @desc    Get one calendar owned by the current user
+// @route   GET /api/booking-systems/:id
+// @access  Private
+export const getBookingSystem = async (req: CustomRequest, res: Response, next: NextFunction) => {
+    try {
+        if (!req.user) {
+            res.status(401)
+            throw new Error('Not authorized')
+        }
+
+        const {id} = req.params
+
+        if(typeof id !== 'string' || !isObjectIdOrHexString(id)) {
+            res.status(400)
+            throw new Error('Invalid calendar ID')
+        }
+
+        // Match requested calendar and authenticated owner
+        const calendar = await BookingSystem.findOne({
+            _id: id,
+            ownerId: req.user.id,
+        }).select('name description timeZone')
+
+        if(!calendar) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        res.json(calendar)
+    } catch (error) {
+        next(error)
+    }
+}
+
+// @desc    Delete one calendar owned by the current user
+// @route   DELETE /api/booking-systems/:id
+// @access  Private
+export const deleteBookingSystem = async (req: CustomRequest, res: Response, next: NextFunction) => {
+    try {
+        if (!req.user) {
+            res.status(401)
+            throw new Error('Not authorized')
+        }
+
+        const {id} = req.params
+
+        if(typeof id !== 'string' || !isObjectIdOrHexString(id)) {
+            res.status(400)
+            throw new Error('Invalid calendar ID')
+        }
+
+        // Delete calendar belonging to the authenticated user
+        const deletedCalendar = await BookingSystem.findOneAndDelete({
+            _id: id,
+            ownerId: req.user.id
+        })
+
+        if(!deletedCalendar) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        res.status(204).end()
+    } catch (error) {
+        next(error)
+    }
+}
+
+// @desc    Update calendar's weekly hours
+// @route   PUT /api/booking-systems/:id/availability
+// @access  Private
+export const updateAvailability = async (req: CustomRequest, res: Response, next: NextFunction) => {
+    try {
+        if (!req.user) {
+            res.status(401)
+            throw new Error('Not authorized')
+        }
+
+        const {id} = req.params
+
+        if(typeof id !== 'string' || !isObjectIdOrHexString(id)) {
+            res.status(400)
+            throw new Error('Invalid calendar ID')
+        }
+
+        const errors = validationResult(req)
+
+        if (!errors.isEmpty()) {
+            res.status(400)
+            throw new Error(errors.array()[0]?.msg ?? 'Invalid availability')
+        }
+
+        const {weeklyAvailability, slotMinutes} = req.body
+
+        const calendar = await BookingSystem.findOneAndUpdate(
+            {_id: id, ownerId: req.user.id},
+            {$set: {weeklyAvailability, slotMinutes}},
+            {returnDocument: 'after', runValidators: true}
+        )
+
+        if (!calendar) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        res.json({
+            weeklyAvailability: calendar.weeklyAvailability,
+            slotMinutes: calendar.slotMinutes
+        })
+    } catch(error){
         next(error)
     }
 }
