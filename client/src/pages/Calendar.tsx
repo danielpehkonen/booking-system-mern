@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react'
-import {Link, useParams} from 'react-router'
+import {useParams} from 'react-router'
 import { useAuth } from '../context/AuthContext'
+import WeeklyHoursDialog, { type WeeklySchedule } from '../components/WeeklyHoursDialog'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/react/daygrid'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
@@ -11,11 +12,13 @@ import '@fullcalendar/react/skeleton.css'
 import '@fullcalendar/react/themes/monarch/theme.css'
 import '@fullcalendar/react/themes/monarch/palettes/purple.css'
 
-interface ICalendarDetais {
+interface ICalendarDetais extends WeeklySchedule {
     name: string,
     description?: string
     timeZone: string
 }
+
+
 
 type CalendarResult = {id: string, calendar: ICalendarDetais} | {id: string, error:string}
 
@@ -91,12 +94,44 @@ function Calendar() {
                     )}
                 </div>
 
+                {token && (
+                    <WeeklyHoursDialog
+                        key={current.id}
+                        calendarId={current.id}
+                        token={token}
+                        schedule={{
+                            slotMinutes: current.calendar.slotMinutes ?? 30,
+                            weeklyAvailability: current.calendar.weeklyAvailability ?? []
+                        }}
+                        onUnauthorized={logout}
+                        onSaved={(saved) => {
+                            setResult((previous) => {
+                                if(!previous || previous.id !== current.id || !('calendar' in previous)) {
+                                    return previous
+                                }
+
+                                return {
+                                    id: previous.id,
+                                    calendar: {...previous.calendar, ...saved}
+                                }
+                            })
+                        }}
+                    />
+                )}
+
                 <FullCalendar 
                     plugins={calendarPlugins}
                     initialView='timeGridWeek'
                     firstDay={1}
                     timeZone={current.calendar.timeZone}
                     allDaySlot={false}
+                    events={(current.calendar.weeklyAvailability ?? []).map((range) => ({
+                        daysOfWeek: [range.dayOfWeek],
+                        startTime: range.startTime,
+                        endTime: range.endTime,
+                        display: 'background' as const,
+                        color: '#22c55e'
+                    }))}
                     slotHeaderFormat={{hour: '2-digit', minute: '2-digit', hour12: false}}
                     headerToolbar={{
                         left: 'prev,next today',
