@@ -1,8 +1,10 @@
-import type {Response, NextFunction} from 'express'
+import type { Request, Response, NextFunction } from 'express'
+
 import type { CustomRequest } from '../middleware/authMiddleware.js'
 import { validationResult } from 'express-validator'
 import BookingSystem from '../models/BookingSystem.js'
 import { isObjectIdOrHexString } from 'mongoose'
+import { getBookableSlots } from '../utils/getBookableSlots.js'
 
 // @desc    Create a booking system
 // @route   POST /api/booking-systems
@@ -21,7 +23,7 @@ export const createBookingSystem = async (req: CustomRequest, res: Response, nex
             throw new Error(errors.array()[0]?.msg ?? 'Invalid input')
         }
 
-        const {name, description, slotMinutes} = req.body
+        const { name, description, slotMinutes } = req.body
 
         // Use authenticated user as owner
         const bookingSystem = await BookingSystem.create({
@@ -32,7 +34,7 @@ export const createBookingSystem = async (req: CustomRequest, res: Response, nex
         })
 
         res.status(201).json(bookingSystem)
-    } catch(error) {
+    } catch (error) {
         next(error)
     }
 }
@@ -50,7 +52,7 @@ export const getBookingSystems = async (req: CustomRequest, res: Response, next:
         // Return user's owned booking systems
         const bookingSystems = await BookingSystem.find({
             ownerId: req.user.id,
-        }).sort({createdAt: -1})
+        }).sort({ createdAt: -1 })
 
         res.status(200).json(bookingSystems)
     } catch (error) {
@@ -68,9 +70,9 @@ export const getBookingSystem = async (req: CustomRequest, res: Response, next: 
             throw new Error('Not authorized')
         }
 
-        const {id} = req.params
+        const { id } = req.params
 
-        if(typeof id !== 'string' || !isObjectIdOrHexString(id)) {
+        if (typeof id !== 'string' || !isObjectIdOrHexString(id)) {
             res.status(400)
             throw new Error('Invalid calendar ID')
         }
@@ -79,9 +81,9 @@ export const getBookingSystem = async (req: CustomRequest, res: Response, next: 
         const calendar = await BookingSystem.findOne({
             _id: id,
             ownerId: req.user.id,
-        }).select('name description timeZone')
+        }).select('name description timeZone slotMinutes bookingWindowDays minimumNoticeHours weeklyAvailability')
 
-        if(!calendar) {
+        if (!calendar) {
             res.status(404)
             throw new Error('Calendar not found')
         }
@@ -102,9 +104,9 @@ export const deleteBookingSystem = async (req: CustomRequest, res: Response, nex
             throw new Error('Not authorized')
         }
 
-        const {id} = req.params
+        const { id } = req.params
 
-        if(typeof id !== 'string' || !isObjectIdOrHexString(id)) {
+        if (typeof id !== 'string' || !isObjectIdOrHexString(id)) {
             res.status(400)
             throw new Error('Invalid calendar ID')
         }
@@ -115,7 +117,7 @@ export const deleteBookingSystem = async (req: CustomRequest, res: Response, nex
             ownerId: req.user.id
         })
 
-        if(!deletedCalendar) {
+        if (!deletedCalendar) {
             res.status(404)
             throw new Error('Calendar not found')
         }
@@ -136,9 +138,9 @@ export const updateAvailability = async (req: CustomRequest, res: Response, next
             throw new Error('Not authorized')
         }
 
-        const {id} = req.params
+        const { id } = req.params
 
-        if(typeof id !== 'string' || !isObjectIdOrHexString(id)) {
+        if (typeof id !== 'string' || !isObjectIdOrHexString(id)) {
             res.status(400)
             throw new Error('Invalid calendar ID')
         }
@@ -150,12 +152,12 @@ export const updateAvailability = async (req: CustomRequest, res: Response, next
             throw new Error(errors.array()[0]?.msg ?? 'Invalid availability')
         }
 
-        const {weeklyAvailability, slotMinutes} = req.body
+        const { weeklyAvailability, slotMinutes, bookingWindowDays, minimumNoticeHours } = req.body
 
         const calendar = await BookingSystem.findOneAndUpdate(
-            {_id: id, ownerId: req.user.id},
-            {$set: {weeklyAvailability, slotMinutes}},
-            {returnDocument: 'after', runValidators: true}
+            { _id: id, ownerId: req.user.id },
+            { $set: { weeklyAvailability, slotMinutes, bookingWindowDays, minimumNoticeHours } },
+            { returnDocument: 'after', runValidators: true }
         )
 
         if (!calendar) {
@@ -165,9 +167,55 @@ export const updateAvailability = async (req: CustomRequest, res: Response, next
 
         res.json({
             weeklyAvailability: calendar.weeklyAvailability,
-            slotMinutes: calendar.slotMinutes
+            slotMinutes: calendar.slotMinutes,
+            bookingWindowDays: calendar.bookingWindowDays,
+            minimumNoticeHours: calendar.minimumNoticeHours
         })
-    } catch(error){
+    } catch (error) {
+        next(error)
+    }
+}
+
+// @desc    Get available appointment slots for specific date
+// @route   GET /api/booking-systems/:id/availability
+// @access  Public
+export const getAvailableSlots = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const errors = validationResult(req)
+
+        if (!errors.isEmpty()) {
+            res.status(400)
+            throw new Error(errors.array()[0]?.msg ?? 'Invalid input')
+        }
+
+        const { id } = req.params
+        const { date } = req.query
+
+        if (typeof date !== 'string') {
+            res.status(400)
+            throw new Error('Invalid date')
+        }
+
+        const bookingSystem = await BookingSystem.findById(id)
+            .select(
+                'timeZone slotMinutes bookingWindowDays minimumNoticeHours weeklyAvailability'
+            )
+        
+        if(!bookingSystem) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        const slots = getBookableSlots(bookingSystem, date)
+
+        // Existing bookings filtered out here later
+
+        res.status(200).json({
+            date,
+            slotMinutes: bookingSystem.slotMinutes,
+            slots
+        })
+    } catch (error) {
         next(error)
     }
 }

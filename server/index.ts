@@ -6,6 +6,7 @@ import User from './src/models/User.js';
 import { errorHandler } from './src/middleware/errorMiddleware.js';
 import userRouter from './src/routes/userRoutes.js';
 import bookingSystemRouter from './src/routes/bookingSystemRoutes.js';
+import Booking from './src/models/Booking.js';
 
 dotenv.config()
 
@@ -26,6 +27,7 @@ const startServer = async () => {
     try {
         await connectDB()
         await User.init()
+        await Booking.init()
 
         app.listen(port, () => {
             console.log(`Server running on port ${port}`);

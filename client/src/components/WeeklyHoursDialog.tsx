@@ -8,6 +8,8 @@ type TimeRange = {
 
 export type WeeklySchedule = {
     slotMinutes: number,
+    bookingWindowDays: number,
+    minimumNoticeHours: number,
     weeklyAvailability: TimeRange[]
 }
 
@@ -36,6 +38,8 @@ function WeeklyHoursDialog({calendarId, token, schedule, onSaved, onUnauthorized
     const dialogRef = useRef<HTMLDialogElement>(null)
     const [rows, setRows] = useState<DraftRow[]>([])
     const [slotMinutes, setSlotMinutes] = useState(30)
+    const [bookingWindowDays, setBookingWindowDays] = useState(30)
+    const [minimumNoticeHours, setMinimumNoticeHours] = useState(1)
     const [isSaving, setIsSaving] = useState(false)
     const [error, setError] = useState('')
 
@@ -44,7 +48,10 @@ function WeeklyHoursDialog({calendarId, token, schedule, onSaved, onUnauthorized
             ...range,
             rowId: crypto.randomUUID(),
         })))
+        setBookingWindowDays(schedule.bookingWindowDays ?? 30)
         setSlotMinutes(schedule.slotMinutes)
+        setMinimumNoticeHours(schedule.minimumNoticeHours)
+
         setError('')
         dialogRef.current?.showModal()
     }
@@ -80,7 +87,7 @@ function WeeklyHoursDialog({calendarId, token, schedule, onSaved, onUnauthorized
                     'Content-Type': 'application/json',
                     Authorization:`Bearer ${token}`,
                 },
-                body: JSON.stringify({slotMinutes, weeklyAvailability}),
+                body: JSON.stringify({slotMinutes, bookingWindowDays, weeklyAvailability, minimumNoticeHours}),
             })
 
             if (response.status === 401) {
@@ -143,6 +150,44 @@ function WeeklyHoursDialog({calendarId, token, schedule, onSaved, onUnauthorized
                         </select>
                     </label>
 
+                    <label className='block'>
+                        Booking window
+
+                        <select
+                            className='ml-2 rounded border border-slate-300 p-2'
+                            value={bookingWindowDays}
+                            onChange={(event) => setBookingWindowDays(Number(event.target.value))}
+                        >
+                            <option value={7}>7 days</option>
+                            <option value={14}>30 days</option>
+                            <option value={30}>30 days</option>
+                            <option value={60}>60 days</option>
+                            <option value={90}>90 days</option>
+                        </select>
+                    </label>
+
+                    <p className='text-sm text-slate-600'>
+                        How far in advance customers can book appointments
+                    </p>
+
+                    <label className='block'>
+                        Minimum booking notice
+                        <select
+                            className='ml-2 rounded border border-slate-300 p-2'
+                            value={minimumNoticeHours}
+                            onChange={(event) => setMinimumNoticeHours(Number(event.target.value))}
+                        >
+                            <option value={0}>No minimum</option>
+                            <option value={1}>1 hour</option>
+                            <option value={2}>2 hours</option>
+                            <option value={12}>12 hours</option>
+                            <option value={24}>24 hours</option>
+                        </select>
+                    </label>
+
+                    <p className='text-sm text-slate-600'>
+                        Customers must book at least this far in advance.
+                    </p>
                     {rows.map((row) => (
                         <div key={row.rowId} className='flex flex-wrap items-end gap-3'>
                             <label className='grid gap-1'>
@@ -197,7 +242,7 @@ function WeeklyHoursDialog({calendarId, token, schedule, onSaved, onUnauthorized
                     ))}
 
                     <button type='button' onClick={addRange} className='text-blue-700'>
-                        Add time range
+                        + Add time range
                     </button>
 
                     {error && <p role='alert' className='text-red-700'>{error}</p>}
