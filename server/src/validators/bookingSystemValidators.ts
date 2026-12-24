@@ -120,5 +120,14 @@ export const getAvailableSlotsValidators = [
             Temporal.PlainDate.from(value)
             return true
         })
-        .withMessage('Invalid date')
+        .withMessage('Invalid date'),
+    
+    // Allow customer to request up to seven days at a time
+    query('days')
+        .optional()
+        .isString()
+        .withMessage('Invalid number of days')
+        .bail()
+        .isInt({min: 1, max: 7})
+        .withMessage('Days must be between 1 and 7')
 ]

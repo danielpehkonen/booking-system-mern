@@ -5,6 +5,14 @@ import { validationResult } from 'express-validator'
 import BookingSystem from '../models/BookingSystem.js'
 import { isObjectIdOrHexString } from 'mongoose'
 import { getBookableSlots } from '../utils/getBookableSlots.js'
+import Booking from '../models/Booking.js'
+import { Temporal } from '@js-temporal/polyfill'
+
+interface AvailableSlot {
+    date: string,
+    startTime: string,
+    endTime: string
+}
 
 // @desc    Create a booking system
 // @route   POST /api/booking-systems
@@ -190,6 +198,7 @@ export const getAvailableSlots = async (req: Request, res: Response, next: NextF
 
         const { id } = req.params
         const { date } = req.query
+        const days = Number(req.query.days ?? 1)
 
         if (typeof date !== 'string') {
             res.status(400)
@@ -208,12 +217,119 @@ export const getAvailableSlots = async (req: Request, res: Response, next: NextF
 
         const slots = getBookableSlots(bookingSystem, date)
 
-        // Existing bookings filtered out here later
+        const requestedDate = Temporal.PlainDate.from(date)
+
+        const rangeStart = requestedDate.toZonedDateTime(bookingSystem.timeZone)
+
+        const rangeEnd = requestedDate.add({days}).toZonedDateTime(bookingSystem.timeZone)
+
+        // Find confirmed bookings overlappign the requested day
+        const bookings = await Booking.find({
+            bookingSystemId: bookingSystem._id,
+            status: 'confirmed',
+            startTime: {
+                $lt: new Date(rangeEnd.epochMilliseconds)
+            },
+            endTime: {
+                $gt: new Date(rangeStart.epochMilliseconds)
+            }
+        }).select('startTime endTime')
+
+        const availableSlots: AvailableSlot[] = []
+
+        // Generate appointments for each requested day
+        for (let i = 0; i < days; i++) {
+            const currentDate = requestedDate.add({days: i})
+
+            const slots = getBookableSlots(
+                bookingSystem,
+                currentDate.toString()
+            )
+
+            // Check individual appointments
+            for (const slot of slots) {
+                const start = currentDate
+                    .toPlainDateTime(slot.startTime)
+                    .toZonedDateTime(bookingSystem.timeZone, {
+                        disambiguation: 'reject'
+                    })
+                
+                const end = currentDate
+                    .toPlainDateTime(slot.endTime)
+                    .toZonedDateTime(bookingSystem.timeZone, {
+                        disambiguation: 'reject'
+                    })
+
+                const overlaps = bookings.some((booking) =>
+                    start.epochMilliseconds < booking.endTime.getTime() &&
+                    end.epochMilliseconds > booking.startTime.getTime()
+                )
+
+                if (!overlaps) {
+                    availableSlots.push({
+                        date: currentDate.toString(),
+                        startTime: slot.startTime,
+                        endTime: slot.endTime
+                    })
+                }
+            }
+        }
+
+        const responseSlots = req.query.days === undefined
+            ? availableSlots.map(({startTime, endTime}) => ({
+                startTime,
+                endTime
+            }))
+            : availableSlots
 
         res.status(200).json({
             date,
             slotMinutes: bookingSystem.slotMinutes,
-            slots
+            slots: availableSlots
+        })
+    } catch (error) {
+        next(error)
+    }
+}
+
+// @desc    Get public calendar information for customers
+// @route   GET /api/booking-systems/:id/public
+// @access  Public
+export const getPublicBookingSystem = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const {id} = req.params
+
+        if (!isObjectIdOrHexString(id)) {
+            res.status(400)
+            throw new Error('Invalid calendar ID')
+        }
+
+        const bookingSystem = await BookingSystem.findById(id)
+            .select(
+                'name description timeZone slotMinutes bookingWindowDays'
+            )
+        
+        if(!bookingSystem) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        // Calculate the booking window in the calendar's time zone
+        const today = Temporal.Now.plainDateISO(
+            bookingSystem.timeZone
+        )
+
+        const lastBookingDate = today.add({
+            days: (bookingSystem.bookingWindowDays ?? 30) -1
+        })
+
+        res.status(200).json({
+            name: bookingSystem.name,
+            description: bookingSystem.description,
+            timeZone: bookingSystem.timeZone,
+            slotMinutes: bookingSystem.slotMinutes,
+            minDate: today.toString(),
+            maxDate: lastBookingDate.toString()
         })
     } catch (error) {
         next(error)
