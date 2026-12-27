@@ -166,7 +166,7 @@ function Dashboard() {
         <button
           type='button'
           onClick={() => createDialogRef.current?.showModal()}
-          className='rounded bg-blue-600 px-4 py-2 font-medium text-white'>
+          className='rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700'>
           Add new calendar
         </button>
       </div>
@@ -183,7 +183,7 @@ function Dashboard() {
 
       <div>
         {bookingSystems.map((system) => (
-          <article key={system._id} className='relative'>
+          <article key={system._id} className='relative mt-2'>
             <Link
               to={`/dashboard/calendars/${system._id}`}
               className='block rounded-lg border border-slate-200 p-6 hover:border-blue-400 hover:bg-blue-50'
@@ -262,14 +262,14 @@ function Dashboard() {
               <button
                 type='button'
                 onClick={() => createDialogRef.current?.close()}
-                className='mt-4 rounded border border-slate-300 px-4 -y-2'>
+                className='mt-4 rounded border border-slate-300 px-4 py-2 hover:bg-slate-100'>
                 Close
               </button>
 
               <button
                 type='submit'
                 disabled={isSubmitting || isLoading}
-                className='rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50'>
+                className='rounded mt-4 bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50'>
                 {isSubmitting ? 'Creating...' : 'Create calendar'}
               </button>
             </div>

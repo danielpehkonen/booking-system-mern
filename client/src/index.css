@@ -9,3 +9,20 @@ body {
 #root {
   min-height: 100vh;
 }
+
+:root {
+  /*  Calendar primary color  */
+  --fc-monarch-primary: var(--color-blue-600);
+  --fc-monarch-primary-over: var(--color-blue-700);
+  --fc-monarch-primary: var(--color-blue-800);
+
+  /*  Current day indicator */
+  --fc-monarch-tertiary: var(--color-blue-600);
+  --fc-monarch-tertiary-over: var(--color-blue-700);
+  --fc-monarch-tertiary: var(--color-blue-800);
+
+  /*  Selected calendar view button */
+  --fc-monarch-selected: var(--color-blue-600);
+  --fc-monarch-selected-over: var(--color-blue-700);
+  --fc-monarch-selected: var(--color-blue-800);
+}

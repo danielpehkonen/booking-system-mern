@@ -115,7 +115,7 @@ function WeeklyHoursDialog({calendarId, token, schedule, onSaved, onUnauthorized
         <button
             type='button'
             onClick={openDialog}
-            className='rounded border border-slate-300 px-4 py-2'
+            className='rounded border border-slate-300 px-4 py-2 hover:bg-slate-100'
         >
             Edit weekly hours
         </button>
@@ -233,7 +233,7 @@ function WeeklyHoursDialog({calendarId, token, schedule, onSaved, onUnauthorized
 
                             <button
                                 type='button'
-                                className='p-2 text-red-700'
+                                className='p-2 rounded text-red-700 hover:bg-red-50'
                                 onClick={() => setRows((current) => current.filter((item) => item.rowId !== row.rowId))}
                             >
                                 Remove
@@ -241,19 +241,23 @@ function WeeklyHoursDialog({calendarId, token, schedule, onSaved, onUnauthorized
                         </div>
                     ))}
 
-                    <button type='button' onClick={addRange} className='text-blue-700'>
+                    <button type='button' onClick={addRange} className=' mt-4 px-4 py-2 border text-blue-700 rounded hover:bg-slate-100'>
                         + Add time range
                     </button>
 
                     {error && <p role='alert' className='text-red-700'>{error}</p>}
 
                     <div className='flex justify-between gap-3'>
-                        <button type='button' onClick={() => dialogRef.current?.close()}>
+                        <button 
+                            type='button'
+                            onClick={() => dialogRef.current?.close()}
+                            className=' rounded mt-4 border border-slate-300 px-4 -y-2 hover:bg-slate-100'
+                        >
                             Cancel
                         </button>
                         <button
                             type='submit'
-                            className='rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50'
+                            className='rounded mt-4 bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50'
                         >
                             {isSaving ? 'Saving...' : 'Save hours'}
                         </button>

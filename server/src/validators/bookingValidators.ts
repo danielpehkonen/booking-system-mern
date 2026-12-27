@@ -13,6 +13,14 @@ export const createBookingValidator = [
         .trim()
         .isLength({min: 2, max: 100})
         .withMessage('Name must contain between 2 and 100 characters'),
+    body('customerEmail')
+            .isString()
+            .withMessage('Email is required')
+            .bail()
+            .trim()
+           .isEmail()
+            .withMessage('Enter a valid email address')
+            .toLowerCase(),
     body('date')
         .isString()
         .withMessage('Date is required')

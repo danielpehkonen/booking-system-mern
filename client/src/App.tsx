@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import Header from './components/Header'
 import Home from './pages/Home'
 import {BrowserRouter, Route, Routes, Navigate} from 'react-router'
@@ -7,6 +6,7 @@ import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Calendar from './pages/Calendar'
 import { useAuth } from './context/AuthContext'
+import BookingPage from './pages/BookingPage'
 
 function App() {
   const {token} = useAuth()
@@ -20,6 +20,7 @@ function App() {
         <Route path='/register' element={ token ? <Navigate to ="/dashboard" replace /> : <Register /> } />
         <Route path='/dashboard' element={ token ? <Dashboard /> : <Navigate to ="/login" replace />  } />
         <Route path='dashboard/calendars/:id' element={ token ? <Calendar /> : <Navigate to ="/login" replace />  } />
+        <Route path='/book/:id' element={<BookingPage />} />
       </Routes>
     </BrowserRouter>
   )
