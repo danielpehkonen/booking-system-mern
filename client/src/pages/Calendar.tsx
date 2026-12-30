@@ -362,6 +362,7 @@ function Calendar() {
                                     id='calendar-visibility'
                                     type='checkbox'
                                     role='switch'
+                                    checked={current.calendar.isPublic ?? false}
                                     disabled={isUpdatingVisibility}
                                     onChange={(event) => {void toggleVisibility(event.target.checked)}}
                                 />
