@@ -7,6 +7,8 @@ import { isObjectIdOrHexString } from 'mongoose'
 import { getBookableSlots } from '../utils/getBookableSlots.js'
 import Booking from '../models/Booking.js'
 import { Temporal } from '@js-temporal/polyfill'
+import { availabilityOverrideParams } from '../validators/bookingSystemValidators.js'
+import mongoose from 'mongoose'
 
 interface AvailableSlot {
     date: string,
@@ -130,6 +132,11 @@ export const deleteBookingSystem = async (req: CustomRequest, res: Response, nex
             throw new Error('Calendar not found')
         }
 
+        // Permanently delete all bookings associated with the calendar
+        await Booking.deleteMany({
+            bookingSystemId: deletedCalendar._id
+        })
+
         res.status(204).end()
     } catch (error) {
         next(error)
@@ -205,12 +212,15 @@ export const getAvailableSlots = async (req: Request, res: Response, next: NextF
             throw new Error('Invalid date')
         }
 
-        const bookingSystem = await BookingSystem.findById(id)
+        const bookingSystem = await BookingSystem.findOne({
+            _id: id,
+            isPublic: true
+        })
             .select(
-                'timeZone slotMinutes bookingWindowDays minimumNoticeHours weeklyAvailability'
+                'timeZone slotMinutes bookingWindowDays minimumNoticeHours weeklyAvailability availabilityOverrides'
             )
-        
-        if(!bookingSystem) {
+
+        if (!bookingSystem) {
             res.status(404)
             throw new Error('Calendar not found')
         }
@@ -221,7 +231,7 @@ export const getAvailableSlots = async (req: Request, res: Response, next: NextF
 
         const rangeStart = requestedDate.toZonedDateTime(bookingSystem.timeZone)
 
-        const rangeEnd = requestedDate.add({days}).toZonedDateTime(bookingSystem.timeZone)
+        const rangeEnd = requestedDate.add({ days }).toZonedDateTime(bookingSystem.timeZone)
 
         // Find confirmed bookings overlappign the requested day
         const bookings = await Booking.find({
@@ -239,7 +249,7 @@ export const getAvailableSlots = async (req: Request, res: Response, next: NextF
 
         // Generate appointments for each requested day
         for (let i = 0; i < days; i++) {
-            const currentDate = requestedDate.add({days: i})
+            const currentDate = requestedDate.add({ days: i })
 
             const slots = getBookableSlots(
                 bookingSystem,
@@ -253,7 +263,7 @@ export const getAvailableSlots = async (req: Request, res: Response, next: NextF
                     .toZonedDateTime(bookingSystem.timeZone, {
                         disambiguation: 'reject'
                     })
-                
+
                 const end = currentDate
                     .toPlainDateTime(slot.endTime)
                     .toZonedDateTime(bookingSystem.timeZone, {
@@ -276,7 +286,7 @@ export const getAvailableSlots = async (req: Request, res: Response, next: NextF
         }
 
         const responseSlots = req.query.days === undefined
-            ? availableSlots.map(({startTime, endTime}) => ({
+            ? availableSlots.map(({ startTime, endTime }) => ({
                 startTime,
                 endTime
             }))
@@ -297,19 +307,22 @@ export const getAvailableSlots = async (req: Request, res: Response, next: NextF
 // @access  Public
 export const getPublicBookingSystem = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const {id} = req.params
+        const { id } = req.params
 
         if (!isObjectIdOrHexString(id)) {
             res.status(400)
             throw new Error('Invalid calendar ID')
         }
 
-        const bookingSystem = await BookingSystem.findById(id)
+        const bookingSystem = await BookingSystem.findOne({
+            _id: id,
+            isPublic: true
+        })
             .select(
                 'name description timeZone slotMinutes bookingWindowDays'
             )
-        
-        if(!bookingSystem) {
+
+        if (!bookingSystem) {
             res.status(404)
             throw new Error('Calendar not found')
         }
@@ -320,7 +333,7 @@ export const getPublicBookingSystem = async (req: Request, res: Response, next: 
         )
 
         const lastBookingDate = today.add({
-            days: (bookingSystem.bookingWindowDays ?? 30) -1
+            days: (bookingSystem.bookingWindowDays ?? 30) - 1
         })
 
         res.status(200).json({
@@ -331,6 +344,221 @@ export const getPublicBookingSystem = async (req: Request, res: Response, next: 
             minDate: today.toString(),
             maxDate: lastBookingDate.toString()
         })
+    } catch (error) {
+        next(error)
+    }
+}
+
+// @desc    Create or update opening hours for a specific date
+// @route   PUT /api/booking-systems/:id/availability-overrides/:date
+// @access  Private
+export const updateAvailabilityOverride = async (req: CustomRequest, res: Response, next: NextFunction) => {
+    try {
+        const errors = validationResult(req)
+
+        if (!errors.isEmpty()) {
+            res.status(400)
+            throw new Error(errors.array()[0]?.msg ?? 'Invalid input')
+        }
+
+        if (!req.user) {
+            res.status(401)
+            throw new Error('Not authorized')
+        }
+
+        const { id, date } = req.params
+        const { ranges } = req.body
+
+        const bookingSystem = await BookingSystem.findOne({
+            _id: id,
+            ownerId: req.user.id
+        })
+
+        if (!bookingSystem) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        // Check if custom opening hours exist for this date
+        const existingOverride = bookingSystem.availabilityOverrides.find(
+            (override) => override.date === date
+        )
+
+        if (existingOverride) {
+            // Replace existing opening hours
+            existingOverride.set('ranges', ranges)
+        } else {
+            // Add custom opening hours for a new date
+            bookingSystem.availabilityOverrides.push({
+                date,
+                ranges
+            })
+        }
+
+        await bookingSystem.save()
+
+        res.status(200).json({
+            availabilityOverrides: bookingSystem.availabilityOverrides
+        })
+    } catch (error) {
+        if (error instanceof mongoose.Error.VersionError) {
+            res.status(409)
+            next(new Error('Calendar has changed. Please refresh and try again.'))
+        }
+        next(error)
+    }
+}
+
+// @desc    Restore regular weekly hours for a specific date
+// @route   DELETE /api/booking-systems/:id/availability-overrides/:date
+// @access  Private
+export const deleteAvailabilityOverride = async (req: CustomRequest, res: Response, next: NextFunction) => {
+    try {
+        const errors = validationResult(req)
+
+        if (!errors.isEmpty()) {
+            res.status(400)
+            throw new Error(errors.array()[0]?.msg ?? 'Invalid input')
+        }
+
+        if (!req.user) {
+            res.status(401)
+            throw new Error('Not authorized')
+        }
+
+        const { id, date } = req.params
+
+        // Remove override and restore regualr weekly hours
+        const bookingSystem = await BookingSystem.findOneAndUpdate(
+            {
+                _id: id,
+                ownerId: req.user.id
+            },
+            {
+                $pull: {
+                    availabilityOverrides: { date }
+                },
+                // Invalidate older document versions
+                $inc: { __v: 1 }
+            },
+            {
+                returnDocument: 'after'
+            }
+        )
+
+        if (!bookingSystem) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        res.status(200).json({
+            availabilityOverrides: bookingSystem.availabilityOverrides
+        })
+    } catch (error) {
+        next(error)
+    }
+}
+
+// @desc    Update calendar name and description
+// @route   PATCH /api/booking-systems/:id
+// @access  Private
+export const updateBookingSystem = async (req: CustomRequest, res: Response, next: NextFunction) => {
+    try {
+
+
+        const errors = validationResult(req)
+
+        if (!errors.isEmpty()) {
+            res.status(400)
+            throw new Error(errors.array()[0]?.msg ?? 'Invalid input')
+        }
+
+        if (!req.user) {
+            res.status(401)
+            throw new Error('Not authorized')
+        }
+
+        const { id } = req.params
+        const { name, description } = req.body
+
+        const bookingSystem = await BookingSystem.findOneAndUpdate(
+            {
+                _id: id,
+                ownerId: req.user.id
+            },
+            {
+                $set: {
+                    name,
+                    description
+                }
+            },
+            {
+                returnDocument: 'after',
+                runValidators: true
+            }
+        ).select('name description')
+
+        if (!bookingSystem) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        res.status(200).json({
+            name: bookingSystem.name,
+            description: bookingSystem.description
+        })
+    } catch (error) {
+        next(error)
+    }
+}
+
+// @desc    Update calendar visiblity
+// @route   PATCH /api/booking-systems/:id/visibility
+// @access  Private
+export const updateVisibility = async (req: CustomRequest, res: Response, next: NextFunction) => {
+    try {
+
+        const {id} = req.params
+        const {isPublic} = req.body ?? {}
+        if(!req.user) {
+            res.status(401)
+            throw new Error('Not authorized')
+        }
+
+        if (!isObjectIdOrHexString(id)) {
+            res.status(400)
+            throw new Error('Invalid calendar or booking ID')
+        }
+
+        if (typeof isPublic !== 'boolean') {
+            res.status(400)
+            throw new Error('Invalid visibility value')
+        }
+
+        const bookingSystem = await BookingSystem.findOneAndUpdate(
+            {
+                _id: id,
+                ownerId: req.user.id
+            },
+            {
+                $set: {isPublic}
+            },
+            {
+                returnDocument: 'after',
+                runValidators: true
+            }
+        ).select('isPublic')
+
+        if(!bookingSystem) {
+            res.status(404)
+            throw new Error('Calendar not found')
+        }
+
+        res.status(200).json({
+            isPublic: bookingSystem.isPublic
+        })
+
+        
     } catch (error) {
         next(error)
     }

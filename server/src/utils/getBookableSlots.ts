@@ -2,20 +2,32 @@ import { Temporal } from "@js-temporal/polyfill";
 import { generateTimeSlots } from "./generateTimeslots.js";
 import type { TimeRange } from "./generateTimeslots.js";
 
+// Regular weekly opening hours
 interface WeeklyTimeRange extends TimeRange {
     dayOfWeek: number
 }
 
+// Custom opening hours for a specific date
+interface AvailabilityOverride {
+    date: string,
+    ranges: TimeRange[]
+}
+
+// Calendar settings required to calculate bookable slots
 interface AvailabilitySettings {
     timeZone: string,
     slotMinutes: number,
     bookingWindowDays: number,
     minimumNoticeHours: number,
-    weeklyAvailability: WeeklyTimeRange[]
+    weeklyAvailability: WeeklyTimeRange[],
+    availabilityOverrides?: AvailabilityOverride[]
 }
 
+
+
+
 export const getBookableSlots = (calendar: AvailabilitySettings, date: string): TimeRange[] => {
-    const {timeZone, slotMinutes, weeklyAvailability} = calendar
+    const {timeZone, slotMinutes, weeklyAvailability, availabilityOverrides} = calendar
 
     const bookingWindowDays = calendar.bookingWindowDays ?? 30
     const minimumNoticeHours = calendar.minimumNoticeHours ?? 1
@@ -43,10 +55,13 @@ export const getBookableSlots = (calendar: AvailabilitySettings, date: string): 
     // Match weekday numbering to database
     const dayOfWeek = requestedDate.dayOfWeek % 7
 
-    // Find opening hours for the requested weekday
-    const ranges = weeklyAvailability.filter(
-        (range) => range.dayOfWeek === dayOfWeek
+    // Check if custom opening hours exist for requested date
+    const override = availabilityOverrides?.find(
+        (item) => item.date === date
     )
+
+    // Use custom opening hours, otherwise use weekly hours
+    const ranges = override ? override.ranges : weeklyAvailability.filter((range) => range.dayOfWeek === dayOfWeek)
 
     // Generate individual time slots
     const slots = generateTimeSlots(ranges, slotMinutes)

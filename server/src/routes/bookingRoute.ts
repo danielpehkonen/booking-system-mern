@@ -9,4 +9,5 @@ bookingRouter.post('/:id/bookings', createBookingValidator, createBooking)
 bookingRouter.get('/:id/bookings', protect, getBookings)
 bookingRouter.patch('/:id/bookings/:bookingId/cancel', protect, cancelBooking)
 
+
 export default bookingRouter

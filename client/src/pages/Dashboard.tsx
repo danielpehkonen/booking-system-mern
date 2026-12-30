@@ -291,7 +291,7 @@ function Dashboard() {
         </h2>
 
         <p id='delete-calenar-description' className='mt-2 text-slate-600'>
-          "{calendarToDelete?.name} will be permanently deleted."
+          "{calendarToDelete?.name} and all associated bookings will be permanently deleted."
         </p>
 
         {deleteError && (

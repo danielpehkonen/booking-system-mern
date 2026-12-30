@@ -25,9 +25,12 @@ export const createBooking = async (req: Request, res: Response, next: NextFunct
         const {customerName, customerEmail, date, startTime} = req.body
 
         // Find the calendar and its booking settings
-        const bookingSystem = await BookingSystem.findById(id)
+        const bookingSystem = await BookingSystem.findOne({
+            _id: id,
+            isPublic: true
+        })
             .select(
-                'timeZone slotMinutes bookingWindowDays minimumNoticeHours weeklyAvailability'
+                'timeZone slotMinutes bookingWindowDays minimumNoticeHours weeklyAvailability availabilityOverrides'
             )
 
         if(!bookingSystem) {
@@ -207,3 +210,4 @@ export const cancelBooking = async(req: CustomRequest, res: Response, next: Next
         next(error)
     }
 }
+
