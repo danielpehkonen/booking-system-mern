@@ -91,7 +91,7 @@ export const getBookingSystem = async (req: CustomRequest, res: Response, next: 
         const calendar = await BookingSystem.findOne({
             _id: id,
             ownerId: req.user.id,
-        }).select('name description timeZone slotMinutes bookingWindowDays minimumNoticeHours weeklyAvailability')
+        }).select('name description timeZone slotMinutes bookingWindowDays minimumNoticeHours weeklyAvailability isPublic availabilityOverrides')
 
         if (!calendar) {
             res.status(404)
