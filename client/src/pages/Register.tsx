@@ -39,6 +39,7 @@ function Register() {
 
       if(!response.ok) {
         setError(data.message ?? 'Registration failed')
+        return
       }
 
       // Use the registration token to sign in immediately.
